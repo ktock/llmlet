@@ -17,8 +17,7 @@
 #include <iostream>
 #include <fstream>
 
-#include <nlohmann/json.hpp>
-using json = nlohmann::ordered_json;
+#include "json.h"
 
 extern "C" {
   int get_next_prompt(char*, int);
@@ -255,7 +254,7 @@ int main(int argc, char ** argv) {
     if (ngl != -1) {
         model_params.n_gpu_layers = ngl;
     }
-    model_params.use_mmap = false;
+    model_params.load_mode = LLAMA_LOAD_MODE_NONE; // no mmap in the browser
     devices.push_back(nullptr);
     model_params.devices = devices.data();
 
@@ -291,7 +290,8 @@ int main(int argc, char ** argv) {
     const bool enable_schema = !schemafile.empty();
     if (enable_schema) {
       std::ifstream sf(schemafile);
-      smpl_params.grammar = {COMMON_GRAMMAR_TYPE_OUTPUT_FORMAT, json_schema_to_grammar(json::parse(sf))};
+      std::string schema((std::istreambuf_iterator<char>(sf)), std::istreambuf_iterator<char>());
+      smpl_params.grammar = {COMMON_GRAMMAR_TYPE_OUTPUT_FORMAT, json_schema_to_grammar(common_json::parse(schema))};
       fprintf(stderr, "%s\n", common_grammar_value(smpl_params.grammar).c_str());
     }
 
@@ -371,8 +371,10 @@ int main(int argc, char ** argv) {
     std::vector<llama_chat_message> messages;
     std::vector<char> formatted(llama_n_ctx(ctx));
 
-    char *system = (char *)malloc(n_ctx);
-    size_t len = get_system_prompt(system, n_ctx);
+    // prompts are passed as UTF-8 bytes; allow up to 8 bytes per token of the context
+    const size_t prompt_buf_size = (size_t) n_ctx * 8 + 1;
+    char *system = (char *)malloc(prompt_buf_size);
+    size_t len = get_system_prompt(system, prompt_buf_size);
     if (len > 0) {
       messages.push_back({"system", strdup(system)});
       fprintf(stderr, "%s\n", system);
@@ -381,9 +383,9 @@ int main(int argc, char ** argv) {
     fprintf(stderr, "starting the session...\n");
     
     int prev_len = 0;
-    char *user = (char *)malloc(n_ctx);
+    char *user = (char *)malloc(prompt_buf_size);
     while (true) {
-        size_t len = get_next_prompt(user, n_ctx);
+        size_t len = get_next_prompt(user, prompt_buf_size);
 
         if (len == 0) {
             break;

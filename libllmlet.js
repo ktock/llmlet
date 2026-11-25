@@ -174,8 +174,10 @@ mergeInto(LibraryManager.library, {
         Module.pending_prompt((p) => {
             var res = 0;
             if ((p != null) && (p.length != 0)) {
-                res = (p.length < len) ? p.length : len;
-                HEAPU8.set(p.slice(0, res).split('').map(c => c.charCodeAt(0)), ptr);
+                // UTF-8, truncated to the buffer (len bytes including the terminating NUL)
+                const bytes = new TextEncoder().encode(p);
+                res = Math.min(bytes.length, len - 1);
+                HEAPU8.set(bytes.subarray(0, res), ptr);
             }
             HEAPU8.set([0], ptr + res);
             Atomics.store(HEAP32, waitPtr >>> 2, res);
@@ -203,8 +205,10 @@ mergeInto(LibraryManager.library, {
         Module.pending_system_prompt((p) => {
             var res = 0;
             if ((p != null) && (p.length != 0)) {
-                res = (p.length < len) ? p.length : len;
-                HEAPU8.set(p.slice(0, res).split('').map(c => c.charCodeAt(0)), ptr);
+                // UTF-8, truncated to the buffer (len bytes including the terminating NUL)
+                const bytes = new TextEncoder().encode(p);
+                res = Math.min(bytes.length, len - 1);
+                HEAPU8.set(bytes.subarray(0, res), ptr);
             }
             HEAPU8.set([0], ptr + res);
             Atomics.store(HEAP32, waitPtr >>> 2, res);
