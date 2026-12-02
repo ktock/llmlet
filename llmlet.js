@@ -208,11 +208,12 @@ function newPeerManager(Module, peer, options) {
             pc.conn.send({cmd: 'accepted'});
             rawnotify(id);
         }
-        if (pm.readyConns[0] == null) {
-            pm.readyConnsNotifier.push(notify);
-            return;
+        // drop the connections closed before being accepted; otherwise a closed one at the head would
+        // block the following ones forever
+        while ((pm.readyConns.length > 0) && !is_alive(pm.readyConns[0])) {
+            pm.readyConns.shift();
         }
-        if (!is_alive(pm.readyConns[0])) {
+        if (pm.readyConns.length == 0) {
             pm.readyConnsNotifier.push(notify);
             return;
         }
@@ -693,8 +694,13 @@ async function runClient(module, Module, options) {
     
     try {
         await module.default(Module);
+        // val is a (signed) byte of the UTF-8 encoded output.
+        const decoder = new TextDecoder('utf-8');
         Module['TTY'].default_tty_ops.put_char = (tty, val) => {
-            options.output(String.fromCodePoint(val));
+            const b = val & 0xff;
+            if (options.outputByte) options.outputByte(b);
+            const s = decoder.decode(new Uint8Array([b]), {stream: true});
+            if (s != '') options.output(s);
         }
     } catch (e) {
         console.log("failed to run client" + e);
@@ -937,6 +943,7 @@ function startClient(peer, module, options) {
                 outputBuf += v;
                 if (!options.quiet) options.output(v);
             },
+            outputByte: options.outputByte,
         },
     );
 

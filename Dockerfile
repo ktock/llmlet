@@ -1,19 +1,13 @@
-FROM emscripten/emsdk:5.0.2 AS build-dawn
+FROM emscripten/emsdk:6.0.3 AS build-dawn
 
-RUN apt-get update && apt-get install -y pkg-config
+# emdawnwebgpu package matching the Dawn version used by llama.cpp (see llama.cpp/.github/workflows/build-wasm.yml)
+ARG DAWN_TAG=v20260908.214631
+RUN mkdir -p /build-dawn && cd /build-dawn && \
+    curl -fsSL -o emdawn.zip "https://github.com/google/dawn/releases/download/${DAWN_TAG}/emdawnwebgpu_pkg-${DAWN_TAG}.zip" && \
+    python3 -c "import zipfile; zipfile.ZipFile('emdawn.zip').extractall('.')" && \
+    rm emdawn.zip
 
-ENV EMCC_CFLAGS="-g -O3 -pthread -sMEMORY64=2 -msimd128"
-
-RUN git clone https://dawn.googlesource.com/dawn /dawn && \
-    cd /dawn && \
-    git checkout 4e424acfe8019629d312cabe7242215d0206b32c && \
-    python3 tools/fetch_dawn_dependencies.py && \
-    mkdir -p /build /build-dawn && \
-    cd /build-dawn && \
-    emcmake cmake /dawn && \
-    make -j$(nproc) emdawnwebgpu_pkg
-
-FROM emscripten/emsdk:5.0.2 AS build-dev
+FROM emscripten/emsdk:6.0.3 AS build-dev
 
 COPY --from=build-dawn /build-dawn /build-dawn
 COPY . /work/
